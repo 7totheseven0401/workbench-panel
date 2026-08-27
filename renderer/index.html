@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>团队 Agent 工作台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">团队 Agent 工作台 <span class="ver">M1</span></div>
+  <div class="status" id="status">启动中…</div>
+  <button id="btn-settings" class="ghost">设置</button>
+</header>
+
+<div id="settings" class="settings hidden">
+  <label>服务器地址 <input id="cfg-url"></label>
+  <label>个人 token <input id="cfg-token" type="password" placeholder="管理员签发的 WORKBENCH_TOKEN"></label>
+  <label>Codex 工作目录 <input id="cfg-cwd"></label>
+  <label>默认引擎 <select id="cfg-engine"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="kimi">Kimi Code</option></select></label>
+  <button id="cfg-save">保存</button>
+  <span class="hint">改工作目录后点「新会话」生效；token 改动后浏览页/任务页自动生效。</span>
+</div>
+
+<main>
+  <!-- 会话历史栏 -->
+  <aside class="threads" id="pane-threads">
+    <div class="threads-head">
+      <span>会话</span>
+      <button id="btn-newthread2" class="ghost">＋ 新会话</button>
+      <button id="threads-collapse" class="icon" title="折叠会话栏">⟨</button>
+    </div>
+    <div id="thread-list" class="thread-list"></div>
+    <button id="threads-expand" class="rail-btn" title="展开会话栏">会 话 ⟩</button>
+  </aside>
+  <div class="splitter" id="split-left"></div>
+
+  <!-- 左：Agent 聊天 -->
+  <section class="chat">
+    <div class="chat-head">
+      <span id="chat-model">Codex</span>
+      <span class="pickers">
+        <select id="sel-engine" title="切换 Agent 引擎">
+          <option value="codex">Codex</option>
+          <option value="claude">Claude Code</option>
+          <option value="kimi">Kimi Code</option>
+        </select>
+        <select id="sel-model" title="模型（对下一条消息生效）"><option value="">模型：默认</option></select>
+        <select id="sel-effort" title="推理力度"><option value="">力度：默认</option></select>
+      </span>
+      <button id="btn-newthread" class="ghost">新会话</button>
+    </div>
+    <div id="messages" class="messages"></div>
+    <div class="composer">
+      <textarea id="input" rows="3" placeholder="对 Codex 说……（Ctrl+Enter 发送）例：用 workbench 的 query_bizdata 查通络治疗仪，写一段方案里的设备介绍"></textarea>
+      <div class="composer-btns">
+        <button id="btn-send">发送</button>
+        <button id="btn-interrupt" class="warn hidden">中断</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="splitter" id="split-right"></div>
+  <!-- 右：标签页 -->
+  <section class="side" id="pane-side">
+    <nav class="tabs">
+      <button data-tab="db" class="on">数据库</button>
+      <button data-tab="tasks">任务</button>
+      <button data-tab="results">成果</button>
+      <span class="spacer"></span>
+      <button id="side-collapse" class="icon" title="折叠面板">⟩</button>
+    </nav>
+    <button id="side-expand" class="rail-btn" title="展开面板">⟨ 数 据 库</button>
+    <div id="tab-db" class="tab-pane on">
+      <iframe id="dbview" src="about:blank"></iframe>
+      <div id="dbview-err" class="webview-err hidden">
+        <div id="dbview-err-msg">浏览页加载失败</div>
+        <button id="dbview-retry">重试</button>
+      </div>
+    </div>
+    <div id="tab-tasks" class="tab-pane">
+      <div class="toolbar">
+        <button id="tasks-refresh">刷新</button>
+        <input id="task-id" placeholder="任务编号" size="6">
+        <button id="task-claim">认领</button>
+        <input id="task-summary" placeholder="成果摘要" size="18">
+        <button id="task-submit">交成果</button>
+      </div>
+      <div class="toolbar">
+        <input id="task-title" placeholder="新任务标题（仅管理员）" size="24">
+        <button id="task-create">建任务</button>
+      </div>
+      <pre id="tasks-out" class="out">点「刷新」拉取任务列表</pre>
+    </div>
+    <div id="tab-results" class="tab-pane">
+      <div class="toolbar"><button id="results-refresh">刷新</button></div>
+      <pre id="results-out" class="out">已完成任务与成果（点刷新）</pre>
+    </div>
+  </section>
+</main>
+<script src="../node_modules/marked/lib/marked.umd.js"></script>
+<script src="../node_modules/dompurify/dist/purify.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
