@@ -11,8 +11,11 @@
 3. export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ 和 ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/，然后 npm install（如果 electron 的 postinstall 被拦，跑 npm approve-scripts electron 后 npm rebuild electron）；
 4. npx electron-builder --mac dmg zip（配置里 identity 已设 null，不签名）；
 5. 产物在 dist/ 下（.dmg 和 .zip），告诉我完整路径和大小；
-6. 提醒：未签名应用首次打开要右键→打开（或 xattr -cr /Applications/团队Agent工作台.app），这句写进给我的总结里。
+6. 如果本机有 gh 且已登录（gh auth status 确认），把 dmg 传到发布页：gh release upload v0.1.0 "dist/团队Agent工作台-0.1.0.dmg" --repo 7totheseven0401/workbench-panel ——没有 gh 就告诉我去 https://github.com/7totheseven0401/workbench-panel/releases/tag/v0.1.0 页面 Edit 后把 dmg 拖进去；
+7. 提醒：未签名应用首次打开要右键→打开（或 xattr -cr /Applications/团队Agent工作台.app），这句写进给我的总结里。
 ```
+
+> 也可以不传 zip：直接 `git clone https://github.com/7totheseven0401/workbench-panel.git`，源码已开源。
 
 ## 手动步骤（同上，人话版）
 
