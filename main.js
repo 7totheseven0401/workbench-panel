@@ -96,7 +96,7 @@ class CodexBridge {
   }
   async handshake() {
     const info = await this.request('initialize', {
-      clientInfo: { name: 'workbench-panel', title: '团队Agent工作台面板', version: '0.1.0' },
+      clientInfo: { name: 'workbench-panel', title: '团队Agent工作台面板', version: '0.2.0' },
     });
     this.notify('initialized', {});
     this.ready = true;

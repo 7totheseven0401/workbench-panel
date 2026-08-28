@@ -1,6 +1,6 @@
 {
   "name": "workbench-panel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "团队 Agent 工作台面板：三引擎（Codex/Claude/Kimi）+ 数据库/任务/成果",
   "main": "main.js",
