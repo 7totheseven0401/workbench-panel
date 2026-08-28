@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - run: npx electron-builder --mac dmg zip --arm64 --x64
+      - run: npx electron-builder --mac dmg zip --arm64 --x64 --publish never
       - name: 上传到 Release
         env:
           GH_TOKEN: ${{ github.token }}
