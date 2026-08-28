@@ -188,6 +188,18 @@ body.resizing iframe { pointer-events: none; }
 .msg.user .copy-btn { background: rgba(255, 255, 255, .22); color: #fff; }
 .msg.user .copy-btn:hover, .msg.user .copy-btn.copied { background: rgba(255, 255, 255, .4); color: #fff; }
 
+/* 导出文件卡片：点开 Word */
+.file-card {
+  display: flex; align-items: center; gap: 10px; margin: 6px 0;
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: 13px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 13px; cursor: pointer; max-width: 440px;
+}
+.file-card:hover { border-color: var(--accent); }
+.fc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-dir { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); background: none; }
+.fc-dir:hover { color: var(--accent); }
+
 /* 工具过程折叠组 */
 .chip-group { margin: 2px 0; }
 .cg-head {

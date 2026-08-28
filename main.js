@@ -381,6 +381,14 @@ ipcMain.handle('mcp:call', async (_e, { tool, args }) => {
   catch (err) { return { ok: false, text: String(err.message || err) }; }
 });
 
+// 打开已导出的文件 / 定位所在文件夹（聊天里的文件卡片用）
+ipcMain.handle('export:open', (_e, { file, reveal }) => {
+  if (!file || !fs.existsSync(file)) return { ok: false, text: '文件不存在（可能已移动或删除）' };
+  if (reveal) shell.showItemInFolder(file);
+  else shell.openPath(file);
+  return { ok: true };
+});
+
 // ---------- 一键出 Word：调方案库 _tools\md2docx.py（草稿级），产物进 outputs\，生成即打开 ----------
 ipcMain.handle('export:word', (_e, { markdown, hint }) => {
   const cwd = config.cwd;

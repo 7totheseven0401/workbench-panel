@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('panel', {
   },
   export: {
     word: (markdown, hint) => ipcRenderer.invoke('export:word', { markdown, hint }),
+    open: (file, reveal) => ipcRenderer.invoke('export:open', { file, reveal }),
   },
   win: {
     focus: () => ipcRenderer.send('win:focus'),

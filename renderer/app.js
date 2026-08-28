@@ -132,12 +132,34 @@ async function onWordClick(e) {
   const r = await window.panel.export.word(raw, hint);
   btn._busy = false;
   if (r.ok) {
-    flashBtn(btn, '已打开', 'W');
+    flashBtn(btn, '已生成', 'W');
     setStatus('Word 已生成并打开：' + r.text);
+    addFileCard(btn.closest('[data-raw]'), r.text);
   } else {
     flashBtn(btn, '失败', 'W');
     setStatus('出 Word 失败：' + r.text);
   }
+}
+// 导出成功后在气泡下挂一张文件卡片：点卡片打开 Word，副按钮定位所在文件夹
+function addFileCard(anchor, file) {
+  const card = document.createElement('div');
+  card.className = 'file-card';
+  card.title = '点击打开 Word';
+  const name = document.createElement('span');
+  name.className = 'fc-name';
+  name.textContent = '📄 ' + file.split(/[\\/]/).pop();
+  const dir = document.createElement('button');
+  dir.type = 'button';
+  dir.className = 'fc-dir';
+  dir.textContent = '所在文件夹';
+  dir.onclick = async (e) => { e.stopPropagation(); await window.panel.export.open(file, true); };
+  card.append(name, dir);
+  card.onclick = async () => {
+    const r = await window.panel.export.open(file);
+    if (!r.ok) setStatus(r.text);
+  };
+  anchor.insertAdjacentElement('afterend', card);
+  card.scrollIntoView({ block: 'nearest' });
 }
 messages.addEventListener('click', onWordClick);
 
