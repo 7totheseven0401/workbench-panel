@@ -20,13 +20,15 @@ function mkCopyBtn(cls, label, ch = '⧉') {
   return b;
 }
 // agent 气泡走 Markdown 渲染（marked + DOMPurify），其余纯文本
-function mdRender(el) {
+// withTools=false：只渲染不挂复制/出 Word 按钮（卡片里的摘要/详情用）
+function mdRender(el, withTools = true) {
   const raw = el.dataset.raw || '';
   if (window.marked && window.DOMPurify) {
     el.innerHTML = DOMPurify.sanitize(marked.parse(raw, { gfm: true, breaks: true, async: false }));
   } else {
     el.textContent = raw;
   }
+  if (!withTools) return;
   // 每次重渲染都重新注入（流式期间反复调用，按钮不会丢也不会重复）
   el.appendChild(mkCopyBtn('copy-btn', '复制回复（Markdown 原文）'));
   el.appendChild(mkCopyBtn('word-btn', '出 Word（生成并打开，存入方案库 outputs）', 'W'));
@@ -841,7 +843,8 @@ function renderTaskCards(text) {
     if (t.detail) {
       const de = document.createElement('div');
       de.className = 'tc-detail';
-      de.textContent = t.detail;
+      de.dataset.raw = t.detail;
+      mdRender(de, false); // 详情按 Markdown 渲染，不挂气泡按钮
       card.appendChild(de);
     }
     if (t.status === '待领取' || t.status === '进行中') {
@@ -996,7 +999,8 @@ function renderResultCards(text) {
     if (r.summary) {
       const s = document.createElement('div');
       s.className = 'tc-detail';
-      s.textContent = r.summary;
+      s.dataset.raw = r.summary;
+      mdRender(s, false); // 摘要常被写成 Markdown，按 Markdown 渲染
       card.appendChild(s);
     }
     head.onclick = () => toggleResultBody(card, r.id);
