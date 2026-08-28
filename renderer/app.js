@@ -300,6 +300,7 @@ async function openClaudeSession(id) {
 async function send() {
   const text = $('input').value.trim();
   if (!text) return;
+  clearDraft();
   if (engine === 'kimi') {
     $('input').value = '';
     addMsg('user', text);
@@ -597,9 +598,23 @@ $('btn-interrupt').onclick = () => {
   if (engine === 'claude') { window.panel.claude.interrupt(); setTurnActive(false); return; }
   if (threadId && currentTurnId) window.panel.codex.request('turn/interrupt', { threadId, turnId: currentTurnId });
 };
+// Enter 发送 / Shift+Enter 换行；输入法组字期间的回车（选词）绝不能触发发送
 $('input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
+
+// ---------- 草稿保留（关掉面板再开还在，发送后清空） ----------
+function clearDraft() {
+  try { localStorage.removeItem('draft'); } catch { /* 忽略 */ }
+}
+$('input').addEventListener('input', () => {
+  try { localStorage.setItem('draft', $('input').value); } catch { /* 忽略 */ }
+});
+try {
+  const d = localStorage.getItem('draft');
+  if (d) $('input').value = d;
+} catch { /* 忽略 */ }
 
 // ---------- 布局：三栏拖拽调宽 + 折叠（localStorage 记忆） ----------
 const layout = (() => {
