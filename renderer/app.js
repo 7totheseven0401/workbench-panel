@@ -552,25 +552,134 @@ async function mcpTo(outId, tool, args) {
   out.textContent = '请求中…';
   out.textContent = await mcpText(tool, args);
 }
-// 任务操作：输入缺失给明确提示；操作完自动带出最新列表
+// ---------- 任务卡片（解析 list_tasks 文本，零手抄编号） ----------
+// 服务器格式（tools/tasks.js 33–36 行）：
+//   #12【待领取】标题 · 创建 2026-08-28
+//   #13【进行中】标题 · 认领人：黄煜炜 · 创建 2026-08-27
+//     可选的 detail 行（可能多行）
+function parseTasks(text) {
+  const t = (text || '').trim();
+  const blocks = [];
+  for (const line of t.split('\n')) {
+    if (/^#\d+【/.test(line)) blocks.push([line]);
+    else if (blocks.length) blocks[blocks.length - 1].push(line); // 块内首行之外全算 detail
+  }
+  if (!blocks.length) {
+    // 两个空态原文都以「任务。」收尾，其余认不出的一律回落原文
+    return /任务。$/.test(t) ? { empty: t } : null;
+  }
+  const tasks = [];
+  for (const b of blocks) {
+    const m = /^#(\d+)【(待领取|进行中|已完成)】(.+) · 创建 (\d{4}-\d{2}-\d{2})$/.exec(b[0]);
+    if (!m) return null; // 任何块不匹配 → 整段回落原文，别糊脸
+    let title = m[3];
+    let claimant = null;
+    // 标题本身可能含 ` · `，所以用贪婪 .* 从右往左剥认领人后缀
+    const c = /^(.*) · 认领人：(.+)$/.exec(title);
+    if (c) { title = c[1]; claimant = c[2]; }
+    tasks.push({ id: m[1], status: m[2], title, claimant, date: m[4], detail: b.slice(1).join('\n').trim() });
+  }
+  return { tasks };
+}
+
+const STATUS_CLS = { 待领取: 'todo', 进行中: 'doing', 已完成: 'done' };
+function renderTaskCards(text) {
+  const box = $('task-cards');
+  box.innerHTML = '';
+  const parsed = parseTasks(text);
+  if (!parsed) { // 保底：服务器格式一变就展示原文
+    const pre = document.createElement('pre');
+    pre.className = 'raw-fallback';
+    pre.textContent = text;
+    box.appendChild(pre);
+    return;
+  }
+  if (parsed.empty) {
+    const d = document.createElement('div');
+    d.className = 'cards-empty';
+    d.textContent = parsed.empty;
+    box.appendChild(d);
+    return;
+  }
+  for (const t of parsed.tasks) {
+    const card = document.createElement('div');
+    card.className = 'task-card';
+    const head = document.createElement('div');
+    head.className = 'tc-head';
+    const id = document.createElement('span');
+    id.className = 'tc-id';
+    id.textContent = '#' + t.id;
+    const st = document.createElement('span');
+    st.className = 'tc-st s-' + (STATUS_CLS[t.status] || 'todo');
+    st.textContent = t.status;
+    const ti = document.createElement('span');
+    ti.className = 'tc-title';
+    ti.textContent = t.title;
+    head.append(id, st, ti);
+    card.appendChild(head);
+    const meta = document.createElement('div');
+    meta.className = 'tc-meta';
+    meta.textContent = (t.claimant ? `认领人：${t.claimant} · ` : '') + '创建 ' + t.date;
+    card.appendChild(meta);
+    if (t.detail) {
+      const de = document.createElement('div');
+      de.className = 'tc-detail';
+      de.textContent = t.detail;
+      card.appendChild(de);
+    }
+    if (t.status === '待领取' || t.status === '进行中') {
+      const btns = document.createElement('div');
+      btns.className = 'tc-btns';
+      const b = document.createElement('button');
+      if (t.status === '待领取') {
+        b.textContent = '认领';
+        b.onclick = () => taskAction('claim_task', { task_id: Number(t.id) });
+      } else {
+        b.textContent = '交成果';
+        b.className = 'ghost';
+        b.onclick = () => submitForTask(Number(t.id));
+      }
+      btns.appendChild(b);
+      card.appendChild(btns);
+    }
+    box.appendChild(card);
+  }
+}
+
+// 任务操作：操作反馈进一行操作条，操作完自动刷新卡片
+async function refreshTasks() {
+  renderTaskCards(await mcpText('list_tasks', {}));
+}
 async function taskAction(tool, args) {
   const out = $('tasks-out');
   out.textContent = '请求中…';
-  const res = await mcpText(tool, args);
-  out.textContent = res + '\n\n────── 最新任务列表 ──────\n' + await mcpText('list_tasks', {});
+  out.textContent = await mcpText(tool, args);
+  await refreshTasks();
 }
-$('tasks-refresh').onclick = () => mcpTo('tasks-out', 'list_tasks', {});
-$('task-claim').onclick = () => {
-  const id = parseInt($('task-id').value, 10);
-  if (!id) { $('tasks-out').textContent = '⚠ 先在「任务编号」输入框填要认领的任务号（点「刷新」可查号），再点认领'; return; }
-  taskAction('claim_task', { task_id: id });
-};
-$('task-submit').onclick = () => {
-  const id = parseInt($('task-id').value, 10);
+function submitForTask(id) {
   const summary = $('task-summary').value.trim();
-  if (!summary) { $('tasks-out').textContent = '⚠ 先在「成果摘要」输入框填一句成果说明，再点交成果（任务编号可选）'; return; }
+  if (!summary) {
+    $('tasks-out').textContent = '⚠ 先在上面「成果摘要」填一句成果说明，再点交成果';
+    $('task-summary').focus();
+    return;
+  }
   $('task-summary').value = '';
-  taskAction('submit_result', id ? { task_id: id, summary } : { summary });
+  taskAction('submit_result', { task_id: id, summary });
+}
+$('tasks-refresh').onclick = async () => {
+  $('tasks-out').textContent = '请求中…';
+  await refreshTasks();
+  $('tasks-out').textContent = '任务列表已刷新';
+};
+$('task-submit').onclick = () => { // 独立成果：不带任务号，只带摘要
+  const summary = $('task-summary').value.trim();
+  if (!summary) {
+    $('tasks-out').textContent = '⚠ 先在「成果摘要」填一句成果说明，再点提交独立成果';
+    $('task-summary').focus();
+    return;
+  }
+  $('task-summary').value = '';
+  taskAction('submit_result', { summary });
 };
 $('task-create').onclick = () => {
   const title = $('task-title').value.trim();

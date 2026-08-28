@@ -80,16 +80,15 @@
     <div id="tab-tasks" class="tab-pane">
       <div class="toolbar">
         <button id="tasks-refresh">刷新</button>
-        <input id="task-id" placeholder="任务编号" size="6">
-        <button id="task-claim">认领</button>
-        <input id="task-summary" placeholder="成果摘要" size="18">
-        <button id="task-submit">交成果</button>
+        <input id="task-summary" placeholder="成果摘要（点卡片「交成果」前先填）" size="22">
+        <button id="task-submit" class="ghost">提交独立成果</button>
       </div>
       <div class="toolbar">
         <input id="task-title" placeholder="新任务标题（仅管理员）" size="24">
-        <button id="task-create">建任务</button>
+        <button id="task-create" class="ghost">建任务</button>
       </div>
-      <pre id="tasks-out" class="out">点「刷新」拉取任务列表</pre>
+      <div id="tasks-out" class="opbar">点「刷新」拉取任务列表</div>
+      <div id="task-cards" class="cards"></div>
     </div>
     <div id="tab-results" class="tab-pane">
       <div class="toolbar"><button id="results-refresh">刷新</button></div>
