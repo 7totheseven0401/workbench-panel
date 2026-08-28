@@ -72,7 +72,7 @@ function flashBtn(btn, msg) {
   btn.textContent = msg;
   btn._copyTimer = setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '⧉'; }, 1200);
 }
-messages.addEventListener('click', async (e) => {
+async function onCopyClick(e) {
   const btn = e.target.closest('.copy-btn, .copy-code');
   if (!btn) return;
   let text;
@@ -90,7 +90,8 @@ messages.addEventListener('click', async (e) => {
   } catch {
     flashBtn(btn, '复制失败');
   }
-});
+}
+messages.addEventListener('click', onCopyClick);
 
 function setStatus(text) { $('status').textContent = text; }
 // 长任务跑完弹系统通知：人正看着面板就别打扰
@@ -605,11 +606,6 @@ async function mcpText(tool, args) {
   const r = await window.panel.mcp.call(tool, args);
   return r.text || '（空）';
 }
-async function mcpTo(outId, tool, args) {
-  const out = $(outId);
-  out.textContent = '请求中…';
-  out.textContent = await mcpText(tool, args);
-}
 // ---------- 任务卡片（解析 list_tasks 文本，零手抄编号） ----------
 // 服务器格式（tools/tasks.js 33–36 行）：
 //   #12【待领取】标题 · 创建 2026-08-28
@@ -745,7 +741,112 @@ $('task-create').onclick = () => {
   $('task-title').value = '';
   taskAction('create_task', { title });
 };
-$('results-refresh').onclick = () => mcpTo('results-out', 'list_tasks', { status: '已完成' });
+// ---------- 成果卡片（list_results，点开读 Markdown 正文） ----------
+// 服务器格式：每条首行 `№<id> <日期> · <提交人> · <关联> · <有正文|无正文>`，随后缩进的摘要行
+function parseResults(text) {
+  const t = (text || '').trim();
+  const blocks = [];
+  for (const line of t.split('\n')) {
+    if (/^№\d+ /.test(line)) blocks.push([line]);
+    else if (blocks.length) blocks[blocks.length - 1].push(line);
+  }
+  if (!blocks.length) return /成果记录。$/.test(t) ? { empty: t } : null;
+  const items = [];
+  for (const b of blocks) {
+    const m = /^№(\d+) (\d{4}-\d{2}-\d{2}) · (.+) · (有正文|无正文)$/.exec(b[0]);
+    if (!m) return null; // 格式一变整段回落原文
+    // m[3] 是「提交人 · 关联任务」，提交人在最左，按第一个 " · " 切
+    const rest = m[3];
+    const i = rest.indexOf(' · ');
+    items.push({
+      id: m[1],
+      date: m[2],
+      submitter: i >= 0 ? rest.slice(0, i) : rest,
+      relation: i >= 0 ? rest.slice(i + 3) : '',
+      hasBody: m[4] === '有正文',
+      summary: b.slice(1).join('\n').trim(),
+    });
+  }
+  return { items };
+}
+
+async function toggleResultBody(card, id) {
+  const body = card.querySelector('.rc-body');
+  if (body) { body.classList.toggle('hidden'); return; }
+  const div = document.createElement('div');
+  div.className = 'rc-body';
+  div.textContent = '读取正文中…';
+  card.appendChild(div);
+  const raw = await mcpText('list_results', { id: Number(id) });
+  // 正文在分隔线之后；分隔线不在就整段回落原文
+  const i = raw.indexOf('────── 正文 ──────');
+  if (i < 0) {
+    div.textContent = '';
+    const pre = document.createElement('pre');
+    pre.className = 'raw-fallback';
+    pre.textContent = raw;
+    div.appendChild(pre);
+    return;
+  }
+  div.dataset.raw = raw.slice(i + '────── 正文 ──────'.length).trim();
+  mdRender(div); // 复用现有 Markdown 渲染管道（含 DOMPurify）
+}
+
+function renderResultCards(text) {
+  const box = $('results-cards');
+  box.innerHTML = '';
+  const parsed = parseResults(text);
+  if (!parsed) {
+    const pre = document.createElement('pre');
+    pre.className = 'raw-fallback';
+    pre.textContent = text;
+    box.appendChild(pre);
+    return;
+  }
+  if (parsed.empty) {
+    const d = document.createElement('div');
+    d.className = 'cards-empty';
+    d.textContent = parsed.empty;
+    box.appendChild(d);
+    return;
+  }
+  for (const r of parsed.items) {
+    const card = document.createElement('div');
+    card.className = 'task-card result-card';
+    const head = document.createElement('div');
+    head.className = 'tc-head';
+    const id = document.createElement('span');
+    id.className = 'tc-id';
+    id.textContent = '№' + r.id;
+    const who = document.createElement('span');
+    who.className = 'tc-title';
+    who.textContent = r.submitter;
+    const st = document.createElement('span');
+    st.className = 'tc-st ' + (r.hasBody ? 's-todo' : 's-done');
+    st.textContent = r.hasBody ? '有正文' : '无正文';
+    head.append(id, who, st);
+    card.appendChild(head);
+    const meta = document.createElement('div');
+    meta.className = 'tc-meta';
+    meta.textContent = r.relation + ' · ' + r.date;
+    card.appendChild(meta);
+    if (r.summary) {
+      const s = document.createElement('div');
+      s.className = 'tc-detail';
+      s.textContent = r.summary;
+      card.appendChild(s);
+    }
+    head.onclick = () => toggleResultBody(card, r.id);
+    meta.onclick = () => toggleResultBody(card, r.id);
+    box.appendChild(card);
+  }
+}
+$('results-cards').addEventListener('click', onCopyClick); // 正文里的复制按钮也生效
+$('results-refresh').onclick = async () => {
+  $('results-out').textContent = '请求中…';
+  renderResultCards(await mcpText('list_results', {}));
+  $('results-out').textContent = '成果列表已刷新，点卡片展开正文';
+};
 
 // ---------- 数据库页签（内嵌浏览页，普通 iframe） ----------
 const dbview = $('dbview');

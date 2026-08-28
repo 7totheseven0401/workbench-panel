@@ -225,3 +225,23 @@ body.resizing iframe { pointer-events: none; }
   background: var(--bg); border-color: transparent;
 }
 .thread-search:focus { background: var(--surface); border-color: var(--accent); }
+
+/* ===== 成果卡片与正文 ===== */
+.result-card .tc-head, .result-card .tc-meta { cursor: pointer; }
+.result-card .tc-title { font-weight: 600; }
+.rc-body {
+  position: relative; margin-top: 8px; padding: 9px 12px;
+  background: var(--bg); border-radius: 10px; font-size: 13px; line-height: 1.7;
+  max-height: 420px; overflow-y: auto; word-break: break-word;
+}
+.rc-body:hover > .copy-btn, .rc-body pre:hover .copy-code { opacity: 1; }
+.rc-body p { margin: 5px 0; }
+.rc-body h1, .rc-body h2, .rc-body h3, .rc-body h4 { font-size: 14.5px; margin: 10px 0 5px; }
+.rc-body ul, .rc-body ol { margin: 5px 0; padding-left: 22px; }
+.rc-body table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; display: block; overflow-x: auto; }
+.rc-body th, .rc-body td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }
+.rc-body th { background: var(--accent-soft); color: var(--accent); }
+.rc-body code { font-family: Consolas, Menlo, monospace; font-size: .9em; background: var(--surface); border-radius: 5px; padding: 1px 6px; }
+.rc-body pre { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; overflow-x: auto; margin: 8px 0; }
+.rc-body pre code { background: none; padding: 0; }
+.rc-body a { color: var(--accent); }
