@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('panel', {
     listSessions: () => ipcRenderer.invoke('claude:listSessions'),
     openSession: (id) => ipcRenderer.invoke('claude:openSession', { id }),
     onEvent: (cb) => ipcRenderer.on('claude:event', (_e, msg) => cb(msg)),
+    onApproval: (cb) => ipcRenderer.on('claude:approval', (_e, msg) => cb(msg)),
+    respondApproval: (id, allow) => ipcRenderer.send('claude:approval:respond', { id, allow }),
   },
   kimi: {
     send: (text, model) => ipcRenderer.invoke('kimi:send', { text, model }),

@@ -112,6 +112,68 @@ const DATA_RULE = '数据纪律：凡涉及健康小屋产品、设备、厂商�
   '（查厂商用 supplier 参数、查配置组合用 kit 参数），不要翻本地文件、旧表格或凭记忆回答——工作台数据库是唯一真源。' +
   '引用结果时保留其出处标注原文。工具返回的是对外报价（含税）口径，可直接用于对客材料；采购成本、合作价严禁写入任何对客材料。';
 
+// ---------- Claude 审批：本地 MCP 服务承接 --permission-prompt-tool，询问转成面板审批卡片 ----------
+let approvalPort = 0; // 0 = 服务没起来，Claude 退回旧行为（命令类直接拒绝）
+const pendingApprovals = new Map();
+let approvalSeq = 1;
+function askApproval(toolName, input) {
+  return new Promise((resolve) => {
+    if (!win || win.isDestroyed()) return resolve(false);
+    const id = approvalSeq++;
+    pendingApprovals.set(id, resolve);
+    win.webContents.send('claude:approval', { id, toolName, input });
+  });
+}
+function flushApprovals() { // claude 进程退出时把悬着的询问全部作废
+  for (const r of pendingApprovals.values()) r(false);
+  pendingApprovals.clear();
+}
+async function startApprovalServer() {
+  try {
+    const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+    const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
+    const { z } = require('zod');
+    const http = require('node:http');
+    const srv = http.createServer((req, res) => {
+      if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+      let buf = '';
+      req.on('data', (d) => { buf += d; });
+      req.on('end', async () => {
+        let body;
+        try { body = JSON.parse(buf || '{}'); } catch { res.statusCode = 400; res.end(); return; }
+        try {
+          // 无状态模式：每个请求独立建 server + transport（与工作台 server.js 同款写法）
+          const server = new McpServer({ name: 'panel', version: '0.1.0' });
+          server.registerTool('approve', {
+            title: '面板审批',
+            description: '把权限询问转发到面板的审批卡片，由用户批准或拒绝',
+            inputSchema: { tool_name: z.string(), input: z.any().optional(), tool_use_id: z.string().optional() },
+          }, async ({ tool_name, input }) => {
+            const allowed = await askApproval(tool_name, input);
+            const payload = allowed
+              ? { behavior: 'allow', updatedInput: input ?? {} }
+              : { behavior: 'deny', message: '用户在面板里拒绝了本次操作' };
+            return { content: [{ type: 'text', text: JSON.stringify(payload) }] };
+          });
+          const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+          res.on('close', () => { transport.close(); server.close(); });
+          await server.connect(transport);
+          await transport.handleRequest(req, res, body);
+        } catch (e) {
+          console.error('[approval]', e);
+          if (!res.headersSent) { res.statusCode = 500; res.end(); }
+        }
+      });
+    });
+    await new Promise((ok, bad) => { srv.on('error', bad); srv.listen(0, '127.0.0.1', ok); });
+    approvalPort = srv.address().port;
+    console.log('[approval] 本地审批服务 127.0.0.1:' + approvalPort);
+  } catch (e) {
+    console.error('[approval] 启动失败，Claude 侧退回旧行为：', e.message);
+    approvalPort = 0;
+  }
+}
+
 // ---------- Claude Code 桥（claude -p 无头模式，走订阅额度，凭证不出本机） ----------
 class ClaudeBridge {
   constructor(onEvent) {
@@ -119,15 +181,28 @@ class ClaudeBridge {
     this.child = null;
     this.sessionId = null;
   }
+  _mcpConfigFile() {
+    const p = path.join(app.getPath('userData'), 'claude-panel-mcp.json');
+    fs.writeFileSync(p, JSON.stringify({
+      mcpServers: { panel: { type: 'http', url: `http://127.0.0.1:${approvalPort}/mcp` } },
+    }), 'utf8');
+    return p;
+  }
   send(text, { model, cwd }) {
     if (this.child) throw new Error('Claude 正在回复中，请先中断');
     const args = ['-p', '--output-format', 'stream-json', '--verbose',
-      '--permission-mode', 'acceptEdits', // 工作目录内文件读写放行；执行命令仍拦（完整审批流属 M3）
+      '--permission-mode', 'acceptEdits', // 工作目录内文件读写放行
       '--allowedTools', 'mcp__workbench__*',
       '--append-system-prompt', DATA_RULE];
+    if (approvalPort) { // 命令等未预放行的操作 → 本地审批服务 → 面板审批卡片
+      args.push('--mcp-config', this._mcpConfigFile(), '--permission-prompt-tool', 'mcp__panel__approve');
+    }
     if (this.sessionId) args.push('--resume', this.sessionId);
     if (model) args.push('--model', model);
-    this.child = spawn('claude', args, { stdio: ['pipe', 'pipe', 'pipe'], shell: true, cwd: cwd || undefined });
+    this.child = spawn('claude', args, {
+      stdio: ['pipe', 'pipe', 'pipe'], shell: true, cwd: cwd || undefined,
+      env: { ...process.env, MCP_TOOL_TIMEOUT: '600000' }, // 审批卡片给用户留 10 分钟，别让 MCP 默认超时抢先拒绝
+    });
     let buf = '';
     this.child.stdout.on('data', (d) => {
       buf += d.toString('utf8');
@@ -143,13 +218,17 @@ class ClaudeBridge {
       }
     });
     this.child.stderr.on('data', (d) => console.error('[claude]', d.toString().slice(0, 300)));
-    this.child.on('exit', (code) => { this.child = null; this.onEvent({ type: 'exit', code }); });
+    this.child.on('exit', (code) => { this.child = null; flushApprovals(); this.onEvent({ type: 'exit', code }); });
     this.child.stdin.write(text, 'utf8');
     this.child.stdin.end();
   }
   interrupt() { if (this.child) this.child.kill(); }
   reset() { this.interrupt(); this.sessionId = null; }
 }
+ipcMain.on('claude:approval:respond', (_e, { id, allow }) => {
+  const r = pendingApprovals.get(id);
+  if (r) { pendingApprovals.delete(id); r(!!allow); }
+});
 
 // ---------- Kimi Code 桥（kimi --print 无头模式，走同事自己的 Kimi 账号） ----------
 class KimiBridge {
@@ -254,6 +333,7 @@ function createWindow() {
 app.whenReady().then(() => {
   app.setAppUserModelId('com.zhijianyun.workbench-panel'); // Windows 上不设这个开发模式弹不出 toast
   config = loadConfig();
+  startApprovalServer(); // 异步起本地审批服务；失败不阻塞，Claude 退回旧行为（命令类直接拒绝）
   bridge = new CodexBridge((evt) => { if (win && !win.isDestroyed()) win.webContents.send('codex:event', evt); });
   claude = new ClaudeBridge((msg) => { if (win && !win.isDestroyed()) win.webContents.send('claude:event', msg); });
   kimi = new KimiBridge((msg) => { if (win && !win.isDestroyed()) win.webContents.send('kimi:event', msg); });

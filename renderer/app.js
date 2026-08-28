@@ -672,6 +672,52 @@ window.panel.codex.onEvent((evt) => {
   }
 });
 
+// ---------- Claude 审批卡片（--permission-prompt-tool 经主进程本地 MCP 服务转来） ----------
+const claudeSessionAllowed = new Set(); // 「本会话均批准」按工具名放行，claude 新会话时清空
+function claudeApprovalText(toolName, input) {
+  if (toolName === 'Bash') return input?.command || '';
+  if (input?.file_path) return input.file_path;
+  const s = JSON.stringify(input || {});
+  return s === '{}' ? '' : s.slice(0, 400);
+}
+window.panel.claude.onApproval(({ id, toolName, input }) => {
+  if (claudeSessionAllowed.has(toolName)) {
+    window.panel.claude.respondApproval(id, true);
+    addChip('审批', `自动批准（本会话已放行 ${toolName}）`);
+    return;
+  }
+  hidePending();
+  const div = document.createElement('div');
+  div.className = 'approval';
+  const title = document.createElement('div');
+  title.textContent = '⚠️ Claude 请求批准：' + (toolName === 'Bash' ? '执行命令' : toolName);
+  div.appendChild(title);
+  const detail = claudeApprovalText(toolName, input);
+  if (detail) {
+    const pre = document.createElement('pre');
+    pre.textContent = detail;
+    div.appendChild(pre);
+  }
+  const btns = document.createElement('div');
+  btns.className = 'btns';
+  const mk = (label, allow, forSession, cls) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = () => {
+      if (forSession) claudeSessionAllowed.add(toolName);
+      window.panel.claude.respondApproval(id, allow);
+      div.remove();
+      addChip('审批', `${label}（${toolName}）`);
+    };
+    return b;
+  };
+  btns.append(mk('批准', true, false), mk('本会话均批准', true, true, 'ghost'), mk('拒绝', false, false, 'warn'));
+  div.appendChild(btns);
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+});
+
 // ---------- 审批（M2 提前量：批准/拒绝按钮） ----------
 function handleServerRequest(evt) {
   const { id, method, params } = evt;
@@ -1012,6 +1058,7 @@ function newSession() {
   if (engine === 'claude') {
     window.panel.claude.newSession();
     claudeSessionId = null;
+    claudeSessionAllowed.clear(); // 「本会话均批准」随会话作废
     messages.innerHTML = '';
     agentBubble = null;
     setTurnActive(false);
