@@ -218,3 +218,10 @@ body.resizing iframe { pointer-events: none; }
 }
 .tc-btns { display: flex; gap: 8px; margin-top: 8px; }
 .tc-btns button { padding: 4px 14px; font-size: 12.5px; }
+
+/* ===== 会话搜索框 ===== */
+.thread-search {
+  flex: none; margin: 8px 10px 2px; border-radius: 10px; font-size: 12.5px; padding: 5px 10px;
+  background: var(--bg); border-color: transparent;
+}
+.thread-search:focus { background: var(--surface); border-color: var(--accent); }

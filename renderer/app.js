@@ -103,9 +103,15 @@ function notifyDone(text) {
     console.warn('系统通知不可用', e);
   }
 }
+let turnActive = false;
 function setTurnActive(active) {
+  turnActive = active;
   $('btn-send').disabled = active;
   $('btn-interrupt').classList.toggle('hidden', !active);
+}
+// 回合进行中切走会丢输出，先确认
+function confirmSwitch() {
+  return !turnActive || confirm('当前回合仍在进行，切换后它的输出将不再显示。仍要切换吗？');
 }
 
 // ---------- 会话历史 ----------
@@ -162,7 +168,28 @@ function renderSessionList(entries, onClick, activeId) {
     empty.innerHTML = '<div class="d">暂无历史会话</div>';
     list.appendChild(empty);
   }
+  applyThreadFilter(); // 重渲染后重新套用当前关键词（两个引擎共用这套渲染）
 }
+// 会话搜索：纯本地过滤，组内无可见项则组头一并隐藏
+function applyThreadFilter() {
+  const q = $('thread-search').value.trim().toLowerCase();
+  let group = null;
+  let groupHit = false;
+  for (const el of $('thread-list').children) {
+    if (el.classList.contains('thread-group')) {
+      if (group) group.classList.toggle('hidden', !groupHit);
+      group = el;
+      groupHit = false;
+    } else {
+      const title = el.querySelector('.n')?.textContent || '';
+      const hit = !q || title.toLowerCase().includes(q);
+      el.classList.toggle('hidden', !hit);
+      if (hit) groupHit = true;
+    }
+  }
+  if (group) group.classList.toggle('hidden', !groupHit);
+}
+$('thread-search').addEventListener('input', applyThreadFilter);
 
 async function loadThreads() {
   if (engine !== 'codex') return;
@@ -193,6 +220,7 @@ function renderHistoryItem(item) {
 }
 async function openThread(id) {
   if (!id || id === threadId) return;
+  if (!confirmSwitch()) return;
   try {
     setStatus('正在恢复会话…');
     const read = await window.panel.codex.request('thread/read', { threadId: id, includeTurns: true });
@@ -321,7 +349,11 @@ function applyEngine(val, { silent } = {}) {
     else { loadModels(); loadThreads(); }
   }
 }
-$('sel-engine').onchange = () => applyEngine($('sel-engine').value);
+$('sel-engine').onchange = () => {
+  // 取消时把下拉值改回原引擎，别让它停在没生效的选项上
+  if (!confirmSwitch()) { $('sel-engine').value = engine; return; }
+  applyEngine($('sel-engine').value);
+};
 
 // Claude 会话历史（与终端 claude 同池：~/.claude/projects/<当前工作目录>/）
 async function loadClaudeSessions() {
@@ -336,6 +368,7 @@ async function loadClaudeSessions() {
   renderSessionList(entries, openClaudeSession, claudeSessionId);
 }
 async function openClaudeSession(id) {
+  if (!confirmSwitch()) return;
   const r = await window.panel.claude.openSession(id);
   if (!r.ok) { addMsg('sys', '打开会话失败: ' + r.text); return; }
   claudeSessionId = id;
@@ -748,6 +781,7 @@ $('cfg-save').onclick = async () => {
   addMsg('sys', '设置已保存；改了工作目录的话点「新会话」生效');
 };
 function newSession() {
+  if (!confirmSwitch()) return;
   if (engine === 'kimi') {
     window.panel.kimi.newSession();
     messages.innerHTML = '';
