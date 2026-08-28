@@ -172,3 +172,18 @@ body.resizing iframe { pointer-events: none; }
 }
 .toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .out { flex: 1; overflow: auto; margin: 0; padding: 12px 16px; font-size: 13px; line-height: 1.75; font-family: inherit; white-space: pre-wrap; background: var(--bg); }
+
+/* ===== 复制按钮：气泡右上角一枚 + 每个代码块一枚（悬停显现） ===== */
+.msg { position: relative; }
+.msg.agent pre { position: relative; }
+.copy-btn, .copy-code {
+  position: absolute; top: 4px; right: 6px; z-index: 1;
+  opacity: 0; transition: opacity .15s;
+  background: var(--accent-soft); color: var(--accent);
+  border-radius: 8px; padding: 1px 7px; font-size: 12px; line-height: 1.6;
+}
+.msg:hover > .copy-btn, .msg.agent pre:hover .copy-code { opacity: 1; }
+.copy-btn:hover, .copy-code:hover { background: var(--accent); color: #fff; filter: none; }
+.copy-btn.copied, .copy-code.copied { opacity: 1; background: var(--accent); color: #fff; }
+.msg.user .copy-btn { background: rgba(255, 255, 255, .22); color: #fff; }
+.msg.user .copy-btn:hover, .msg.user .copy-btn.copied { background: rgba(255, 255, 255, .4); color: #fff; }

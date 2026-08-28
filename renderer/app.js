@@ -8,6 +8,16 @@ let currentTurnId = null;
 let agentBubble = null; // 当前流式回复气泡
 
 // ---------- 消息渲染 ----------
+// 复制按钮：全用 DOM API 建，绝不把内容拼进 innerHTML
+function mkCopyBtn(cls, label) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = '⧉';
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  return b;
+}
 // agent 气泡走 Markdown 渲染（marked + DOMPurify），其余纯文本
 function mdRender(el) {
   const raw = el.dataset.raw || '';
@@ -16,6 +26,9 @@ function mdRender(el) {
   } else {
     el.textContent = raw;
   }
+  // 每次重渲染都重新注入（流式期间反复调用，按钮不会丢也不会重复）
+  el.appendChild(mkCopyBtn('copy-btn', '复制回复（Markdown 原文）'));
+  for (const pre of el.querySelectorAll('pre')) pre.appendChild(mkCopyBtn('copy-code', '复制代码'));
 }
 function addMsg(cls, text) {
   const div = document.createElement('div');
@@ -25,6 +38,10 @@ function addMsg(cls, text) {
     mdRender(div);
   } else {
     div.textContent = text;
+    if (cls === 'user') { // 纯文本、不重渲染，注入一次即可；sys 不加
+      div.dataset.raw = text || '';
+      div.appendChild(mkCopyBtn('copy-btn', '复制'));
+    }
   }
   messages.appendChild(div);
   messages.scrollTop = messages.scrollHeight;
@@ -48,6 +65,33 @@ function addChip(title, detail) {
   messages.scrollTop = messages.scrollHeight;
   return div;
 }
+// 复制：事件委托挂在 messages 上（气泡重渲染后依然有效）
+function flashBtn(btn, msg) {
+  clearTimeout(btn._copyTimer);
+  btn.classList.add('copied');
+  btn.textContent = msg;
+  btn._copyTimer = setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '⧉'; }, 1200);
+}
+messages.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.copy-btn, .copy-code');
+  if (!btn) return;
+  let text;
+  if (btn.classList.contains('copy-code')) {
+    // 克隆后删掉按钮再取文本，避免把按钮自身的字符复制进去
+    const clone = btn.closest('pre').cloneNode(true);
+    clone.querySelectorAll('.copy-code').forEach((x) => x.remove());
+    text = clone.textContent;
+  } else {
+    text = btn.closest('.msg')?.dataset.raw || '';
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    flashBtn(btn, '已复制');
+  } catch {
+    flashBtn(btn, '复制失败');
+  }
+});
+
 function setStatus(text) { $('status').textContent = text; }
 function setTurnActive(active) {
   $('btn-send').disabled = active;
