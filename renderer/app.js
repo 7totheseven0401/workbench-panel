@@ -32,8 +32,23 @@ function mdRender(el) {
   el.appendChild(mkCopyBtn('word-btn', '出 Word（生成并打开，存入方案库 outputs）', 'W'));
   for (const pre of el.querySelectorAll('pre')) pre.appendChild(mkCopyBtn('copy-code', '复制代码'));
 }
+// 智能滚动：只有本来就贴着底部才跟随流式滚动，用户往上翻历史时不打扰
+const nearBottom = () => messages.scrollTop + messages.clientHeight >= messages.scrollHeight - 80;
+// 「思考中」指示：发出请求到第一个输出之间的空窗
+let pendingEl = null;
+function showPending() {
+  if (pendingEl && pendingEl.isConnected) return;
+  pendingEl = document.createElement('div');
+  pendingEl.className = 'msg pending';
+  pendingEl.textContent = '思考中';
+  messages.appendChild(pendingEl);
+  messages.scrollTop = messages.scrollHeight;
+}
+function hidePending() { if (pendingEl) { pendingEl.remove(); pendingEl = null; } }
 function addMsg(cls, text) {
   chipGroup = null; // 任意气泡出现即断开工具过程组，保持时间线顺序
+  if (cls !== 'user') hidePending(); // 第一个输出到达即撤下指示
+  const stick = nearBottom();
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   if (cls === 'agent') {
@@ -47,14 +62,15 @@ function addMsg(cls, text) {
     }
   }
   messages.appendChild(div);
-  messages.scrollTop = messages.scrollHeight;
+  if (stick) messages.scrollTop = messages.scrollHeight;
   return div;
 }
 function appendAgent(text) {
   if (!agentBubble) agentBubble = addMsg('agent', '');
+  const stick = nearBottom();
   agentBubble.dataset.raw = (agentBubble.dataset.raw || '') + text;
   mdRender(agentBubble);
-  messages.scrollTop = messages.scrollHeight;
+  if (stick) messages.scrollTop = messages.scrollHeight;
 }
 // 工具名去前缀：mcp__workbench__query_bizdata → workbench / query_bizdata（与 Codex 侧格式一致）
 const prettyTool = (s) => String(s).replace(/^mcp__(\S+)/, (_, n) => n.replace(/__/g, ' / '));
@@ -66,13 +82,31 @@ function syncChipHead(g) {
     (open ? '▾ ' : '▸ ') + `过程 ${n} 步` + (!open && g.dataset.last ? ' · ' + g.dataset.last : '');
 }
 function addChip(title, detail) {
+  hidePending();
+  const stick = nearBottom();
   const div = document.createElement('div');
   div.className = 'chip';
   const t = document.createElement('span');
   t.className = 't';
   t.textContent = title;
   div.appendChild(t);
-  if (detail) div.appendChild(document.createTextNode(' ' + detail));
+  const full = String(detail || '');
+  if (full) {
+    const shown = full.length > 120 ? full.slice(0, 120) + '…' : full;
+    const dspan = document.createElement('span');
+    dspan.textContent = ' ' + shown;
+    div.appendChild(dspan);
+    if (full.length > 120) { // 长内容点击展开全文，再点收回
+      div.classList.add('expandable');
+      div.title = '点击展开全文';
+      let open = false;
+      div.onclick = () => {
+        open = !open;
+        dspan.textContent = ' ' + (open ? full : shown);
+        div.classList.toggle('open', open);
+      };
+    }
+  }
   if (!chipGroup || !chipGroup.isConnected) { // isConnected：messages 被清空后别往游离节点里塞
     const g = document.createElement('div');
     g.className = 'chip-group';
@@ -87,9 +121,9 @@ function addChip(title, detail) {
   }
   chipGroup.querySelector('.cg-body').appendChild(div);
   // 折叠行只报步骤名，JSON 参数等展开了再看
-  chipGroup.dataset.last = (title + ' ' + String(detail || '').split('{')[0]).trim().slice(0, 48);
+  chipGroup.dataset.last = (title + ' ' + full.split('{')[0]).trim().slice(0, 48);
   syncChipHead(chipGroup);
-  messages.scrollTop = messages.scrollHeight;
+  if (stick) messages.scrollTop = messages.scrollHeight;
   return div;
 }
 // 复制：事件委托挂在 messages 上（气泡重渲染后依然有效）
@@ -179,6 +213,7 @@ function setTurnActive(active) {
   turnActive = active;
   $('btn-send').disabled = active;
   $('btn-interrupt').classList.toggle('hidden', !active);
+  if (active) showPending(); else hidePending();
 }
 // 回合进行中切走会丢输出，先确认
 function confirmSwitch() {
@@ -455,12 +490,22 @@ async function openClaudeSession(id) {
   document.querySelectorAll('.thread-item').forEach((x) => x.classList.toggle('on', x.dataset.id === id));
 }
 
+// 输入框自动长高（上限 180px），清空时回落
+function autoGrow() {
+  const el = $('input');
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+}
+function clearInput() {
+  $('input').value = '';
+  autoGrow();
+}
 async function send() {
   const text = $('input').value.trim();
   if (!text) return;
   clearDraft();
   if (engine === 'kimi') {
-    $('input').value = '';
+    clearInput();
     addMsg('user', text);
     agentBubble = null;
     setTurnActive(true);
@@ -469,7 +514,7 @@ async function send() {
     return;
   }
   if (engine === 'claude') {
-    $('input').value = '';
+    clearInput();
     addMsg('user', text);
     agentBubble = null;
     setTurnActive(true);
@@ -478,7 +523,7 @@ async function send() {
     return;
   }
   if (!threadId) return;
-  $('input').value = '';
+  clearInput();
   addMsg('user', text);
   agentBubble = null;
   setTurnActive(true);
@@ -504,7 +549,7 @@ window.panel.kimi.onEvent((m) => {
     for (const tc of m.tool_calls || []) {
       const name = tc.function?.name || tc.name || '工具';
       const args = tc.function?.arguments || JSON.stringify(tc.arguments || tc.input || '');
-      addChip('调用工具', prettyTool(`${name} ${String(args).slice(0, 120)}`));
+      addChip('调用工具', prettyTool(`${name} ${String(args).slice(0, 2000)}`));
       agentBubble = null;
     }
   } else if (m.role === '_exit') {
@@ -538,11 +583,10 @@ window.panel.claude.onEvent((m) => {
         appendAgent(block.text);
       } else if (block.type === 'tool_use') {
         const input = JSON.stringify(block.input || {});
-        addChip('调用工具', prettyTool(`${block.name} ${input.slice(0, 120)}`));
+        addChip('调用工具', prettyTool(`${block.name} ${input.slice(0, 2000)}`));
         agentBubble = null;
       }
     }
-    messages.scrollTop = messages.scrollHeight;
   } else if (m.type === 'result') {
     setTurnActive(false);
     agentBubble = null;
@@ -572,9 +616,9 @@ function itemLabel(item) {
   };
   const label = MAP[t] !== undefined ? MAP[t] : t;
   let detail = '';
-  if (t === 'commandExecution') detail = (item.command || '').slice(0, 160);
+  if (t === 'commandExecution') detail = (item.command || '').slice(0, 2000);
   else if (t === 'mcpToolCall') detail = [item.server, item.tool].filter(Boolean).join(' / ');
-  else if (t === 'fileChange') detail = (item.changes || []).map((c) => c.path).join(', ').slice(0, 160);
+  else if (t === 'fileChange') detail = (item.changes || []).map((c) => c.path).join(', ').slice(0, 2000);
   return { label, detail };
 }
 
@@ -620,8 +664,11 @@ window.panel.codex.onEvent((evt) => {
     addMsg('sys', '错误：' + (params?.message || JSON.stringify(params)));
     setTurnActive(false);
   } else if (method === 'thread/tokenUsage/updated') {
-    const total = params?.tokenUsage?.total ?? params?.total;
-    if (total) setStatus(`累计 tokens ${JSON.stringify(total).slice(0, 80)}`);
+    const t = params?.tokenUsage?.total ?? params?.total;
+    const i = t?.inputTokens ?? t?.input_tokens ?? t?.input;
+    const o = t?.outputTokens ?? t?.output_tokens ?? t?.output;
+    // 字段认不出来就不刷状态栏，别把 JSON 原文糊上去
+    if (i != null || o != null) setStatus(`累计 tokens 入 ${i ?? '?'} / 出 ${o ?? '?'}`);
   }
 });
 
@@ -993,11 +1040,12 @@ function clearDraft() {
   try { localStorage.removeItem('draft'); } catch { /* 忽略 */ }
 }
 $('input').addEventListener('input', () => {
+  autoGrow();
   try { localStorage.setItem('draft', $('input').value); } catch { /* 忽略 */ }
 });
 try {
   const d = localStorage.getItem('draft');
-  if (d) $('input').value = d;
+  if (d) { $('input').value = d; autoGrow(); }
 } catch { /* 忽略 */ }
 
 // ---------- 布局：三栏拖拽调宽 + 折叠（localStorage 记忆） ----------

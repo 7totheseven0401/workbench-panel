@@ -188,6 +188,18 @@ body.resizing iframe { pointer-events: none; }
 .msg.user .copy-btn { background: rgba(255, 255, 255, .22); color: #fff; }
 .msg.user .copy-btn:hover, .msg.user .copy-btn.copied { background: rgba(255, 255, 255, .4); color: #fff; }
 
+/* 思考中指示 */
+.msg.pending { background: none; box-shadow: none; color: var(--muted); font-size: 13px; }
+.msg.pending::after { content: ' …'; animation: pending-blink 1.2s infinite; }
+@keyframes pending-blink { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+
+/* 过程 chip 展开全文 */
+.chip.expandable { cursor: pointer; }
+.chip.open { white-space: pre-wrap; word-break: break-all; }
+
+/* 输入框自动长高 */
+#input { max-height: 180px; overflow-y: auto; }
+
 /* 导出文件卡片：点开 Word */
 .file-card {
   display: flex; align-items: center; gap: 10px; margin: 6px 0;
