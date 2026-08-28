@@ -9,11 +9,11 @@ let agentBubble = null; // 当前流式回复气泡
 
 // ---------- 消息渲染 ----------
 // 复制按钮：全用 DOM API 建，绝不把内容拼进 innerHTML
-function mkCopyBtn(cls, label) {
+function mkCopyBtn(cls, label, ch = '⧉') {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = cls;
-  b.textContent = '⧉';
+  b.textContent = ch;
   b.title = label;
   b.setAttribute('aria-label', label);
   return b;
@@ -28,6 +28,7 @@ function mdRender(el) {
   }
   // 每次重渲染都重新注入（流式期间反复调用，按钮不会丢也不会重复）
   el.appendChild(mkCopyBtn('copy-btn', '复制回复（Markdown 原文）'));
+  el.appendChild(mkCopyBtn('word-btn', '出 Word（生成并打开，存入方案库 outputs）', 'W'));
   for (const pre of el.querySelectorAll('pre')) pre.appendChild(mkCopyBtn('copy-code', '复制代码'));
 }
 function addMsg(cls, text) {
@@ -66,11 +67,11 @@ function addChip(title, detail) {
   return div;
 }
 // 复制：事件委托挂在 messages 上（气泡重渲染后依然有效）
-function flashBtn(btn, msg) {
+function flashBtn(btn, msg, idle = '⧉') {
   clearTimeout(btn._copyTimer);
   btn.classList.add('copied');
   btn.textContent = msg;
-  btn._copyTimer = setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '⧉'; }, 1200);
+  btn._copyTimer = setTimeout(() => { btn.classList.remove('copied'); btn.textContent = idle; }, 1200);
 }
 async function onCopyClick(e) {
   const btn = e.target.closest('.copy-btn, .copy-code');
@@ -82,7 +83,8 @@ async function onCopyClick(e) {
     clone.querySelectorAll('.copy-code').forEach((x) => x.remove());
     text = clone.textContent;
   } else {
-    text = btn.closest('.msg')?.dataset.raw || '';
+    // 原文挂在带 data-raw 的容器上（聊天气泡 .msg 或成果正文 .rc-body）
+    text = btn.closest('[data-raw]')?.dataset.raw || '';
   }
   try {
     await navigator.clipboard.writeText(text);
@@ -92,6 +94,26 @@ async function onCopyClick(e) {
   }
 }
 messages.addEventListener('click', onCopyClick);
+// 一键出 Word：主进程调方案库 _tools\md2docx.py，生成即打开
+async function onWordClick(e) {
+  const btn = e.target.closest('.word-btn');
+  if (!btn || btn._busy) return;
+  const raw = btn.closest('[data-raw]')?.dataset.raw || '';
+  if (!raw.trim()) return;
+  btn._busy = true;
+  btn.textContent = '…';
+  const hint = raw.split('\n').find((l) => l.trim()) || '';
+  const r = await window.panel.export.word(raw, hint);
+  btn._busy = false;
+  if (r.ok) {
+    flashBtn(btn, '已打开', 'W');
+    setStatus('Word 已生成并打开：' + r.text);
+  } else {
+    flashBtn(btn, '失败', 'W');
+    setStatus('出 Word 失败：' + r.text);
+  }
+}
+messages.addEventListener('click', onWordClick);
 
 function setStatus(text) { $('status').textContent = text; }
 // 长任务跑完弹系统通知：人正看着面板就别打扰
@@ -842,6 +864,7 @@ function renderResultCards(text) {
   }
 }
 $('results-cards').addEventListener('click', onCopyClick); // 正文里的复制按钮也生效
+$('results-cards').addEventListener('click', onWordClick); // 成果正文也能一键出 Word
 $('results-refresh').onclick = async () => {
   $('results-out').textContent = '请求中…';
   renderResultCards(await mcpText('list_results', {}));

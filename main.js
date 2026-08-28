@@ -1,7 +1,7 @@
 // 团队 Agent 工作台面板 · Electron 主进程
 // 两个桥：① CodexBridge——拉起本机 codex app-server 子进程（JSON-RPC/stdio，继承本机 ChatGPT 登录，凭证不出本机）；
 //        ② MCP 桥——用个人 token 调工作台服务器（主进程 fetch，绕开渲染层 CORS）。
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -379,4 +379,39 @@ ipcMain.on('codex:respond', (_e, { id, result, error }) => bridge.respond(id, re
 ipcMain.handle('mcp:call', async (_e, { tool, args }) => {
   try { return { ok: true, text: await mcpCall(tool, args) }; }
   catch (err) { return { ok: false, text: String(err.message || err) }; }
+});
+
+// ---------- 一键出 Word：调方案库 _tools\md2docx.py（草稿级），产物进 outputs\，生成即打开 ----------
+ipcMain.handle('export:word', (_e, { markdown, hint }) => {
+  const cwd = config.cwd;
+  const script = path.join(cwd, '_tools', 'md2docx.py');
+  if (!fs.existsSync(script)) {
+    return { ok: false, text: `工作目录里没有 _tools\\md2docx.py——在「设置」把工作目录指向方案库后重试（当前：${cwd}）` };
+  }
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const outDir = path.join(cwd, 'outputs', `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-面板导出`);
+  fs.mkdirSync(outDir, { recursive: true });
+  const title = (hint || '').replace(/^[#*>`\s]+/, '').replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 20) || '片段';
+  const mdPath = path.join(outDir, `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${title}.md`);
+  fs.writeFileSync(mdPath, markdown, 'utf8'); // Node 不写 BOM
+  return new Promise((resolve) => {
+    // 不走 shell：路径含空格（方案库目录名），shell:true 不会自动加引号
+    const child = spawn('python', [script, mdPath], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let errBuf = '';
+    child.stdout.on('data', () => {});
+    child.stderr.on('data', (x) => { errBuf += x.toString(); });
+    const timer = setTimeout(() => child.kill(), 120000);
+    child.on('error', (err) => { clearTimeout(timer); resolve({ ok: false, text: '启动 python 失败：' + err.message + '（确认本机已装 Python 并在 PATH）' }); });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      const docx = mdPath.replace(/\.md$/, '.docx');
+      if (code === 0 && fs.existsSync(docx)) {
+        shell.openPath(docx);
+        resolve({ ok: true, text: docx });
+      } else {
+        resolve({ ok: false, text: `导出失败（exit ${code}）：${errBuf.trim().slice(-300) || '无错误输出'}——确认本机有 python、pandoc、python-docx` });
+      }
+    });
+  });
 });
