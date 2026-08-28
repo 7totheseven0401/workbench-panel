@@ -56,6 +56,8 @@ function appendAgent(text) {
   mdRender(agentBubble);
   messages.scrollTop = messages.scrollHeight;
 }
+// 工具名去前缀：mcp__workbench__query_bizdata → workbench / query_bizdata（与 Codex 侧格式一致）
+const prettyTool = (s) => String(s).replace(/^mcp__(\S+)/, (_, n) => n.replace(/__/g, ' / '));
 // 工具过程折叠组：连续的过程 chip 收进一行「▸ 过程 N 步 · 最近一步」，点击展开；出现任意气泡即断组
 function syncChipHead(g) {
   const n = g.querySelectorAll('.chip').length;
@@ -84,7 +86,8 @@ function addChip(title, detail) {
     chipGroup = g;
   }
   chipGroup.querySelector('.cg-body').appendChild(div);
-  chipGroup.dataset.last = (title + ' ' + String(detail || '')).trim().slice(0, 48);
+  // 折叠行只报步骤名，JSON 参数等展开了再看
+  chipGroup.dataset.last = (title + ' ' + String(detail || '').split('{')[0]).trim().slice(0, 48);
   syncChipHead(chipGroup);
   messages.scrollTop = messages.scrollHeight;
   return div;
@@ -280,7 +283,7 @@ async function openThread(id) {
     for (const turn of th?.turns || []) {
       for (const item of turn?.items || []) renderHistoryItem(item);
     }
-    addMsg('sys', `已恢复会话（模型 ${r?.model || '?'}，可继续对话）`);
+    addMsg('sys', '已恢复会话');
     $('chat-model').textContent = `Codex · ${r?.model || '?'} · ${r?.cwd || ''}`;
     if (modelCatalog.length && r?.model) {
       const opt = [...$('sel-model').options].find((o) => o.value === r.model);
@@ -305,7 +308,7 @@ async function startThread() {
     messages.innerHTML = '';
     $('chat-model').textContent = `Codex · ${r.model || '?'} · ${cfg.cwd}`;
     setStatus(`会话就绪 · thread ${String(threadId).slice(0, 8)}…`);
-    addMsg('sys', `新会话已建立（模型 ${r.model}，工作目录 ${r.cwd || cfg.cwd}）`);
+    addMsg('sys', '新会话已建立');
     loadModels(r.model);
     loadThreads();
   } catch (e) {
@@ -371,7 +374,7 @@ function applyEngine(val, { silent } = {}) {
     selM.innerHTML = '<option value="">模型：默认</option>';
     $('sel-effort').classList.add('hidden');
     $('chat-model').textContent = `Kimi Code · ${cfg.cwd}`;
-    if (!silent) addMsg('sys', '已切到 Kimi Code（无头模式，走本机 Kimi 账号；连续对话自动接续，点「新会话」重开）。注意：Kimi 引擎为自动批准模式（文件与命令均自动执行）。');
+    if (!silent) addMsg('sys', '已切到 Kimi Code。注意：自动批准模式，文件与命令均自动执行。');
     const list = $('thread-list');
     list.innerHTML = '<div class="thread-item"><div class="d">Kimi 会话历史列表暂不支持——连续对话自动接续最近会话，「新会话」重开</div></div>';
     return;
@@ -385,7 +388,7 @@ function applyEngine(val, { silent } = {}) {
     }
     $('sel-effort').classList.add('hidden');
     $('chat-model').textContent = `Claude Code · ${cfg.cwd}`;
-    if (!silent) addMsg('sys', '已切到 Claude Code（无头模式，走你的 Claude 订阅；同一会话内有记忆，点「新会话」重开）。工作台 MCP 工具与工作目录内的文件读写已放行；执行命令类操作暂不放行。');
+    if (!silent) addMsg('sys', '已切到 Claude Code');
     loadClaudeSessions();
   } else {
     $('sel-effort').classList.remove('hidden');
@@ -424,9 +427,9 @@ async function openClaudeSession(id) {
   for (const it of r.items) {
     if (it.role === 'user') addMsg('user', it.text);
     else if (it.role === 'assistant') addMsg('agent', it.text);
-    else addChip('调用工具', it.text);
+    else addChip('调用工具', prettyTool(it.text));
   }
-  addMsg('sys', '已恢复 Claude 会话，可继续对话');
+  addMsg('sys', '已恢复会话');
   document.querySelectorAll('.thread-item').forEach((x) => x.classList.toggle('on', x.dataset.id === id));
 }
 
@@ -479,7 +482,7 @@ window.panel.kimi.onEvent((m) => {
     for (const tc of m.tool_calls || []) {
       const name = tc.function?.name || tc.name || '工具';
       const args = tc.function?.arguments || JSON.stringify(tc.arguments || tc.input || '');
-      addChip('调用工具', `${name} ${String(args).slice(0, 120)}`);
+      addChip('调用工具', prettyTool(`${name} ${String(args).slice(0, 120)}`));
       agentBubble = null;
     }
   } else if (m.role === '_exit') {
@@ -513,7 +516,7 @@ window.panel.claude.onEvent((m) => {
         appendAgent(block.text);
       } else if (block.type === 'tool_use') {
         const input = JSON.stringify(block.input || {});
-        addChip('调用工具', `${block.name} ${input.slice(0, 120)}`);
+        addChip('调用工具', prettyTool(`${block.name} ${input.slice(0, 120)}`));
         agentBubble = null;
       }
     }
@@ -1039,7 +1042,7 @@ applyLayout();
   }
   if ((cfg.engine || 'codex') === 'claude') {
     applyEngine('claude', { silent: true });
-    addMsg('sys', `Claude Code 就绪（本机默认引擎，走你的订阅；工作目录 ${cfg.cwd}）。左栏是历史会话，直接输入即开新会话。`);
+    addMsg('sys', 'Claude Code 就绪，直接输入即开新会话');
     setStatus('Claude Code 就绪');
   } else {
     await startThread();
