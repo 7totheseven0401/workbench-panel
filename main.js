@@ -190,9 +190,11 @@ class ClaudeBridge {
   }
   send(text, { model, cwd }) {
     if (this.child) throw new Error('Claude 正在回复中，请先中断');
+    // 实测教训（2026-08-28）：acceptEdits 会把 Bash 写盘命令也自动放行，审批询问永远不触发；
+    // 改 default 模式让命令走审批，文件编辑类工具用 allowedTools 预放行以维持"文件读写不打扰"的原拍板
     const args = ['-p', '--output-format', 'stream-json', '--verbose',
-      '--permission-mode', 'acceptEdits', // 工作目录内文件读写放行
-      '--allowedTools', 'mcp__workbench__*',
+      '--permission-mode', 'default',
+      '--allowedTools', 'mcp__workbench__*,Edit,Write,MultiEdit,NotebookEdit',
       '--append-system-prompt', DATA_RULE];
     if (approvalPort) { // 命令等未预放行的操作 → 本地审批服务 → 面板审批卡片
       args.push('--mcp-config', this._mcpConfigFile(), '--permission-prompt-tool', 'mcp__panel__approve');
