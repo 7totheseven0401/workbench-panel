@@ -394,7 +394,9 @@ ipcMain.handle('export:word', (_e, { markdown, hint }) => {
   fs.mkdirSync(outDir, { recursive: true });
   const title = (hint || '').replace(/^[#*>`\s]+/, '').replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 20) || '片段';
   const mdPath = path.join(outDir, `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${title}.md`);
-  fs.writeFileSync(mdPath, markdown, 'utf8'); // Node 不写 BOM
+  // 工作台库的出处标注是内部溯源信息，聊天里显示、对客 Word 里剥掉（不碰其它正常出处引用）
+  const clean = markdown.replace(/[（(]来源：工作台[^）)]*[）)]/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
+  fs.writeFileSync(mdPath, clean, 'utf8'); // Node 不写 BOM
   return new Promise((resolve) => {
     // 不走 shell：路径含空格（方案库目录名），shell:true 不会自动加引号
     const child = spawn('python', [script, mdPath], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
