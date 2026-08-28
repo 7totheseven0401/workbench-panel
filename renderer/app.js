@@ -93,6 +93,16 @@ messages.addEventListener('click', async (e) => {
 });
 
 function setStatus(text) { $('status').textContent = text; }
+// 长任务跑完弹系统通知：人正看着面板就别打扰
+function notifyDone(text) {
+  if (document.hasFocus()) return;
+  try {
+    const n = new Notification('团队 Agent 工作台', { body: text });
+    n.onclick = () => window.panel.win.focus();
+  } catch (e) {
+    console.warn('系统通知不可用', e);
+  }
+}
 function setTurnActive(active) {
   $('btn-send').disabled = active;
   $('btn-interrupt').classList.toggle('hidden', !active);
@@ -396,10 +406,19 @@ window.panel.kimi.onEvent((m) => {
   } else if (m.role === '_exit') {
     setTurnActive(false);
     agentBubble = null;
-    if (m.error) addMsg('sys', 'Kimi 启动失败：' + m.error + '（确认本机已装 kimi CLI 且已登录：pip install kimi-cli 后 kimi login）');
-    else if (m.code === 0) setStatus('Kimi 回合完成');
-    else if (m.code === 75) addMsg('sys', 'Kimi 临时性失败（限流/超时），稍后重试');
-    else addMsg('sys', `kimi 进程退出（code ${m.code}）——确认已登录（终端跑 kimi login）`);
+    if (m.error) {
+      addMsg('sys', 'Kimi 启动失败：' + m.error + '（确认本机已装 kimi CLI 且已登录：pip install kimi-cli 后 kimi login）');
+      notifyDone('Kimi 异常：启动失败（' + m.error + '）');
+    } else if (m.code === 0) {
+      setStatus('Kimi 回合完成');
+      notifyDone('Kimi 回合完成');
+    } else if (m.code === 75) {
+      addMsg('sys', 'Kimi 临时性失败（限流/超时），稍后重试');
+      notifyDone('Kimi 异常：临时性失败（限流/超时），稍后重试');
+    } else {
+      addMsg('sys', `kimi 进程退出（code ${m.code}）——确认已登录（终端跑 kimi login）`);
+      notifyDone(`Kimi 异常：进程退出（code ${m.code}）`);
+    }
   }
   // role === 'user' / 'tool' 的回显不重复渲染
 });
@@ -424,10 +443,14 @@ window.panel.claude.onEvent((m) => {
     setTurnActive(false);
     agentBubble = null;
     setStatus(`Claude 回合完成 · ${m.num_turns ?? '?'} 步 · ${((m.duration_ms ?? 0) / 1000).toFixed(1)}s`);
+    notifyDone('Claude 回合完成');
     loadClaudeSessions();
   } else if (m.type === 'exit') {
     setTurnActive(false);
-    if (m.code) addMsg('sys', `claude 进程退出（code ${m.code}）——确认本机 claude 已登录`);
+    if (m.code) {
+      addMsg('sys', `claude 进程退出（code ${m.code}）——确认本机 claude 已登录`);
+      notifyDone(`Claude 异常：进程退出（code ${m.code}）`);
+    }
   }
 });
 
@@ -454,6 +477,7 @@ function itemLabel(item) {
 window.panel.codex.onEvent((evt) => {
   if (evt.kind === 'bridge') {
     addMsg('sys', 'codex app-server 已退出（exit ' + (evt.params?.code ?? '?') + '），点「新会话」重启');
+    notifyDone(`Codex 异常：app-server 已退出（exit ${evt.params?.code ?? '?'}），点「新会话」重启`);
     setTurnActive(false);
     return;
   }
@@ -486,6 +510,7 @@ window.panel.codex.onEvent((evt) => {
     agentBubble = null;
     const u = params?.turn?.usage;
     if (u) setStatus(`回合完成 · tokens in ${u.inputTokens ?? u.input_tokens ?? '?'} / out ${u.outputTokens ?? u.output_tokens ?? '?'}`);
+    notifyDone('Codex 回合完成');
     loadThreads();
   } else if (method === 'error') {
     addMsg('sys', '错误：' + (params?.message || JSON.stringify(params)));

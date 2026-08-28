@@ -252,6 +252,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  app.setAppUserModelId('com.zhijianyun.workbench-panel'); // Windows 上不设这个开发模式弹不出 toast
   config = loadConfig();
   bridge = new CodexBridge((evt) => { if (win && !win.isDestroyed()) win.webContents.send('codex:event', evt); });
   claude = new ClaudeBridge((msg) => { if (win && !win.isDestroyed()) win.webContents.send('claude:event', msg); });
@@ -350,6 +351,14 @@ ipcMain.handle('claude:openSession', (_e, { id }) => {
   } catch (err) {
     return { ok: false, text: String(err.message || err) };
   }
+});
+
+// 点系统通知回到面板前台
+ipcMain.on('win:focus', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
 });
 
 ipcMain.handle('config:get', () => config);

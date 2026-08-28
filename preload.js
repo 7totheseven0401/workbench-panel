@@ -28,4 +28,7 @@ contextBridge.exposeInMainWorld('panel', {
   mcp: {
     call: (tool, args) => ipcRenderer.invoke('mcp:call', { tool, args }),
   },
+  win: {
+    focus: () => ipcRenderer.send('win:focus'),
+  },
 });
