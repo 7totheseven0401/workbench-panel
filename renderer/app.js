@@ -6,6 +6,7 @@ let cfg = null;
 let threadId = null;
 let currentTurnId = null;
 let agentBubble = null; // 当前流式回复气泡
+let chipGroup = null; // 当前工具过程折叠组（addChip 建、任意气泡断）
 
 // ---------- 消息渲染 ----------
 // 复制按钮：全用 DOM API 建，绝不把内容拼进 innerHTML
@@ -32,6 +33,7 @@ function mdRender(el) {
   for (const pre of el.querySelectorAll('pre')) pre.appendChild(mkCopyBtn('copy-code', '复制代码'));
 }
 function addMsg(cls, text) {
+  chipGroup = null; // 任意气泡出现即断开工具过程组，保持时间线顺序
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   if (cls === 'agent') {
@@ -54,6 +56,13 @@ function appendAgent(text) {
   mdRender(agentBubble);
   messages.scrollTop = messages.scrollHeight;
 }
+// 工具过程折叠组：连续的过程 chip 收进一行「▸ 过程 N 步 · 最近一步」，点击展开；出现任意气泡即断组
+function syncChipHead(g) {
+  const n = g.querySelectorAll('.chip').length;
+  const open = !g.querySelector('.cg-body').classList.contains('hidden');
+  g.querySelector('.cg-head').textContent =
+    (open ? '▾ ' : '▸ ') + `过程 ${n} 步` + (!open && g.dataset.last ? ' · ' + g.dataset.last : '');
+}
 function addChip(title, detail) {
   const div = document.createElement('div');
   div.className = 'chip';
@@ -62,7 +71,21 @@ function addChip(title, detail) {
   t.textContent = title;
   div.appendChild(t);
   if (detail) div.appendChild(document.createTextNode(' ' + detail));
-  messages.appendChild(div);
+  if (!chipGroup || !chipGroup.isConnected) { // isConnected：messages 被清空后别往游离节点里塞
+    const g = document.createElement('div');
+    g.className = 'chip-group';
+    const head = document.createElement('div');
+    head.className = 'cg-head';
+    const body = document.createElement('div');
+    body.className = 'cg-body hidden';
+    head.onclick = () => { body.classList.toggle('hidden'); syncChipHead(g); };
+    g.append(head, body);
+    messages.appendChild(g);
+    chipGroup = g;
+  }
+  chipGroup.querySelector('.cg-body').appendChild(div);
+  chipGroup.dataset.last = (title + ' ' + String(detail || '')).trim().slice(0, 48);
+  syncChipHead(chipGroup);
   messages.scrollTop = messages.scrollHeight;
   return div;
 }
