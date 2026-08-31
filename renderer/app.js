@@ -762,6 +762,8 @@ function handleServerRequest(evt) {
 // ---------- 右侧标签页 ----------
 document.querySelectorAll('.tabs button').forEach((b) => {
   b.onclick = () => {
+    // 已在数据库页签时再点一次 = 刷新浏览页
+    if (b.dataset.tab === 'db' && b.classList.contains('on') && cfg?.serverUrl) setDbviewSrc(cfg.serverUrl);
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('on', p.id === 'tab-' + b.dataset.tab));
   };
